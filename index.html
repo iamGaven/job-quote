@@ -21,6 +21,7 @@
     --red: #f87171;
     --line: #334155;
   }
+  [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; background: var(--bg); color: var(--text);
@@ -33,9 +34,7 @@
   header h1 { font-size: 24px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
   header p { margin: 4px 0 20px; color: var(--muted); font-size: 14px; }
 
-  .card {
-    background: var(--card); border-radius: 20px; padding: 18px; margin-bottom: 14px;
-  }
+  .card { background: var(--card); border-radius: 20px; padding: 18px; margin-bottom: 14px; }
   .label {
     font-size: 12px; color: var(--muted); text-transform: uppercase;
     letter-spacing: 0.08em; font-weight: 600; margin-bottom: 10px;
@@ -48,8 +47,8 @@
   }
   .seg button {
     border: none; background: transparent; color: var(--muted);
-    font: 600 17px inherit; padding: 13px 0; border-radius: 11px; cursor: pointer;
-    font-family: inherit;
+    font-size: 17px; font-weight: 600; font-family: inherit;
+    padding: 13px 0; border-radius: 11px; cursor: pointer;
   }
   .seg button.on { background: var(--accent); color: var(--accent-ink); }
 
@@ -125,6 +124,35 @@
   .switch input:checked + .slider { background: var(--green); }
   .switch input:checked + .slider::before { transform: translateX(20px); }
 
+  /* Rate sheet editor */
+  .btn {
+    border: none; border-radius: 14px; padding: 15px; font-size: 16px; font-weight: 600;
+    font-family: inherit; cursor: pointer; width: 100%;
+  }
+  .btn.ghost { background: var(--card2); color: var(--text); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.danger { background: transparent; color: var(--red); border: 1px solid var(--line); }
+  .actions { display: grid; gap: 10px; margin-top: 16px; }
+  .rs-group {
+    font-size: 12px; color: var(--accent); font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; margin: 18px 0 6px;
+  }
+  .rs-group:first-of-type { margin-top: 6px; }
+  .rs-row { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .rs-row:last-child { border-bottom: none; }
+  .rs-name { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+  .rs-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .rs-field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .rs-field input {
+    width: 100%; padding: 12px; font-size: 18px; font-family: inherit;
+    background: var(--card2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 12px; -moz-appearance: textfield;
+  }
+  .rs-field input::-webkit-outer-spin-button,
+  .rs-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .rs-field input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .editor-note { color: var(--muted); font-size: 13px; margin: 0 0 6px; line-height: 1.45; }
+
   footer { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 18px; }
 </style>
 </head>
@@ -189,15 +217,33 @@
     <div class="compare" id="compare"></div>
   </section>
 
+  <!-- Rate sheet: view button and editor -->
+  <section class="card" id="rs-open-card">
+    <div class="label">Rate sheet</div>
+    <button type="button" class="btn ghost" id="rs-open">Edit rate sheet</button>
+  </section>
+
+  <section class="card" id="editor" hidden>
+    <div class="label">Edit rate sheet</div>
+    <p class="editor-note">Change a job's price or default minutes. Save applies it to the
+      dropdown and quotes on this device. Reset restores the built-in values.</p>
+    <div id="rs-body"></div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="rs-save">Save rate sheet</button>
+      <button type="button" class="btn ghost" id="rs-close">Close without saving</button>
+      <button type="button" class="btn danger" id="rs-reset">Reset to built-in defaults</button>
+    </div>
+  </section>
+
   <footer>
     Price = target $/hr x minutes / 60. Labor only, not materials.
-    Rate-sheet prices and default minutes come from the JOBS list in this file.
+    Rate-sheet edits are saved on this device. The built-in starting values are in the JOBS list in this file.
   </footer>
 
 </div>
 
 <script>
-  // Job list: rate-sheet price and default minutes. Keep in step with time_profit.py.
+  // Built-in rate sheet: starting values. Edits made on the page override these on that device.
   const JOBS = {
     Detail: [
       { key: "detail",  name: "Detail (buff/touch up)", price: 110, mins: 20 },
@@ -221,6 +267,7 @@
     ],
   };
   const CHIP_MINUTES = [15, 20, 30, 45, 60, 75, 90];
+  const RATES_KEY = "jq-rates";
 
   const $ = (id) => document.getElementById(id);
   const num = (v, d) => {
@@ -229,8 +276,46 @@
   };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
   const money = (x) => "$" + Math.round(x).toLocaleString("en-US");
-
   const saved = (k, d) => localStorage.getItem(k) ?? d;
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+
+  // ----- Rate sheet storage -----
+
+  function defaultRates() {
+    const out = {};
+    for (const g of Object.keys(JOBS)) {
+      for (const j of JOBS[g]) out[j.key] = { price: j.price, mins: j.mins };
+    }
+    return out;
+  }
+
+  function loadRates() {
+    const base = defaultRates();
+    try {
+      const s = JSON.parse(localStorage.getItem(RATES_KEY) || "{}");
+      for (const k of Object.keys(base)) {
+        if (s[k]) {
+          base[k].price = num(s[k].price, base[k].price);
+          base[k].mins = num(s[k].mins, base[k].mins);
+        }
+      }
+    } catch (e) { /* bad saved data: fall back to defaults */ }
+    return base;
+  }
+
+  let rates = loadRates();
+  let draft = null;
+
+  function jobsFor(group) {
+    return JOBS[group].map((j) => ({
+      key: j.key,
+      name: j.name,
+      price: rates[j.key].price,
+      mins: rates[j.key].mins,
+    }));
+  }
+
+  // ----- Quote state -----
 
   const state = {
     group: saved("jq-group", "Detail"),
@@ -242,7 +327,8 @@
   };
 
   function currentJob() {
-    return JOBS[state.group].find((j) => j.key === $("job").value) || JOBS[state.group][0];
+    const list = jobsFor(state.group);
+    return list.find((j) => j.key === $("job").value) || list[0];
   }
 
   function setGroup(g) {
@@ -250,21 +336,23 @@
     localStorage.setItem("jq-group", g);
     document.querySelectorAll("#seg button").forEach((b) =>
       b.classList.toggle("on", b.dataset.group === g));
+    fillJobs(null);
+    $("target").value = state.targets[g];
+    render();
+  }
 
+  // Rebuild the dropdown. keepKey re-selects a job after the rate sheet changes.
+  function fillJobs(keepKey) {
     const sel = $("job");
+    const list = jobsFor(state.group);
     sel.innerHTML = "";
-    JOBS[g].forEach((j) => {
+    list.forEach((j) => {
       const o = document.createElement("option");
       o.value = j.key;
       o.textContent = j.name;
       sel.appendChild(o);
     });
-    setMinutesFromJob();
-    $("target").value = state.targets[g];
-    render();
-  }
-
-  function setMinutesFromJob() {
+    if (keepKey && list.some((j) => j.key === keepKey)) sel.value = keepKey;
     $("mins").value = currentJob().mins;
     buildChips();
   }
@@ -330,20 +418,86 @@
     }
 
     let flatNote;
-    if (diff > 0) flatNote = `${money(diff)} above the rate sheet`;
-    else if (diff < 0) flatNote = `${money(-diff)} below the rate sheet`;
-    else flatNote = "matches the rate sheet";
+    if (diff > 0) flatNote = `${money(diff)} above your rate sheet`;
+    else if (diff < 0) flatNote = `${money(-diff)} below your rate sheet`;
+    else flatNote = "matches your rate sheet";
 
     $("compare").innerHTML =
       `Rate sheet: <b>${money(job.price)}</b> for ${job.mins} min ` +
       `(${money(flatRate)}/hr)<br><span>This quote is ${flatNote}.</span>`;
   }
 
-  // Events
+  // ----- Rate sheet editor -----
+
+  function openEditor() {
+    draft = clone(rates);
+    buildEditor();
+    $("editor").hidden = false;
+    $("editor").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function closeEditor() {
+    draft = null;
+    $("editor").hidden = true;
+  }
+
+  function buildEditor() {
+    const box = $("rs-body");
+    box.innerHTML = "";
+    for (const g of ["Detail", "Paint"]) {
+      const head = document.createElement("div");
+      head.className = "rs-group";
+      head.textContent = g + " work";
+      box.appendChild(head);
+
+      JOBS[g].forEach((j) => {
+        const row = document.createElement("div");
+        row.className = "rs-row";
+        row.innerHTML =
+          `<div class="rs-name">${j.name}</div>` +
+          `<div class="rs-fields">` +
+            `<div class="rs-field"><label>Price $</label>` +
+              `<input type="number" inputmode="decimal" min="1" step="1" ` +
+              `data-key="${j.key}" data-f="price" value="${draft[j.key].price}"></div>` +
+            `<div class="rs-field"><label>Default minutes</label>` +
+              `<input type="number" inputmode="numeric" min="1" step="1" ` +
+              `data-key="${j.key}" data-f="mins" value="${draft[j.key].mins}"></div>` +
+          `</div>`;
+        box.appendChild(row);
+      });
+    }
+    box.querySelectorAll("input").forEach((inp) =>
+      inp.addEventListener("input", () => {
+        const k = inp.dataset.key, f = inp.dataset.f;
+        const v = num(inp.value, NaN);
+        if (Number.isFinite(v) && v > 0) draft[k][f] = v;
+      }));
+  }
+
+  function saveEditor() {
+    rates = clone(draft);
+    localStorage.setItem(RATES_KEY, JSON.stringify(rates));
+    closeEditor();
+    fillJobs($("job").value);
+    render();
+  }
+
+  function resetRates() {
+    if (!confirm("Reset all prices and minutes to the built-in defaults?")) return;
+    draft = defaultRates();
+    buildEditor();
+  }
+
+  // ----- Events -----
+
   document.querySelectorAll("#seg button").forEach((b) =>
     b.addEventListener("click", () => setGroup(b.dataset.group)));
 
-  $("job").addEventListener("change", () => { setMinutesFromJob(); render(); });
+  $("job").addEventListener("change", () => {
+    $("mins").value = currentJob().mins;
+    buildChips();
+    render();
+  });
   $("mins").addEventListener("input", render);
   $("mins").addEventListener("change", () => {
     $("mins").value = clamp(num($("mins").value, 1), 1, 600);
@@ -367,6 +521,11 @@
     localStorage.setItem("jq-round", state.round ? "1" : "0");
     render();
   });
+
+  $("rs-open").addEventListener("click", openEditor);
+  $("rs-save").addEventListener("click", saveEditor);
+  $("rs-close").addEventListener("click", closeEditor);
+  $("rs-reset").addEventListener("click", resetRates);
 
   setGroup(state.group);
 </script>
