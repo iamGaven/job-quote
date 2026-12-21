@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quote">
+<title>Job Quote</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card2: #293548;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-ink: #082f49;
+    --green: #22c55e;
+    --red: #f87171;
+    --line: #334155;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 22px 16px 48px; }
+
+  header h1 { font-size: 24px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 20px; color: var(--muted); font-size: 14px; }
+
+  .card {
+    background: var(--card); border-radius: 20px; padding: 18px; margin-bottom: 14px;
+  }
+  .label {
+    font-size: 12px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.08em; font-weight: 600; margin-bottom: 10px;
+  }
+
+  /* Segmented control: Detail / Paint */
+  .seg {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    background: var(--card2); border-radius: 14px; padding: 4px;
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--muted);
+    font: 600 17px inherit; padding: 13px 0; border-radius: 11px; cursor: pointer;
+    font-family: inherit;
+  }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); }
+
+  /* Job dropdown */
+  select {
+    width: 100%; font-size: 17px; font-family: inherit; color: var(--text);
+    background: var(--card2); border: 1px solid var(--line); border-radius: 14px;
+    padding: 15px 14px; appearance: none; -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%;
+    background-size: 6px 6px; background-repeat: no-repeat;
+  }
+
+  /* Number steppers, big touch targets */
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper button {
+    flex: 0 0 auto; width: 58px; height: 58px; border: none; border-radius: 16px;
+    background: var(--card2); color: var(--text); font-size: 15px; font-weight: 600;
+    font-family: inherit; cursor: pointer;
+  }
+  .stepper button:active { background: var(--line); }
+  .stepper input {
+    flex: 1; min-width: 0; text-align: center; background: transparent; border: none;
+    color: var(--text); font-size: 30px; font-weight: 700; font-family: inherit;
+    -moz-appearance: textfield;
+  }
+  .stepper input::-webkit-outer-spin-button,
+  .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .unit { color: var(--muted); font-size: 14px; margin-top: 8px; }
+
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .chip {
+    border: none; background: var(--card2); color: var(--text); font-family: inherit;
+    font-size: 15px; padding: 9px 15px; border-radius: 999px; cursor: pointer;
+  }
+  .chip.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+  /* Result */
+  .result { text-align: center; padding: 26px 18px 22px; }
+  .result .sub { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+  .price {
+    font-size: 64px; font-weight: 800; letter-spacing: -0.03em;
+    line-height: 1.05; color: var(--accent); margin: 4px 0 8px;
+  }
+  .exact { color: var(--muted); font-size: 14px; }
+  .pill {
+    display: inline-block; margin-top: 16px; padding: 9px 16px; border-radius: 999px;
+    font-size: 15px; font-weight: 600;
+  }
+  .pill.good { background: rgba(34, 197, 94, 0.16); color: var(--green); }
+  .pill.bad { background: rgba(248, 113, 113, 0.16); color: var(--red); }
+  .pill.neutral { background: var(--card2); color: var(--muted); }
+
+  .compare {
+    margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line);
+    font-size: 15px; color: var(--text); line-height: 1.45;
+  }
+  .compare span { color: var(--muted); }
+
+  /* Toggle row */
+  .toggle { display: flex; align-items: center; justify-content: space-between; font-size: 16px; }
+  .switch { position: relative; width: 52px; height: 32px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; background: var(--card2); border-radius: 999px;
+    transition: background 0.2s; cursor: pointer;
+  }
+  .slider::before {
+    content: ""; position: absolute; width: 26px; height: 26px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; transition: transform 0.2s;
+  }
+  .switch input:checked + .slider { background: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+
+  footer { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Job Quote</h1>
+    <p>Pick the work, enter the time it took, and get the price that hits your target.</p>
+  </header>
+
+  <section class="card">
+    <div class="label">Work type</div>
+    <div class="seg" id="seg">
+      <button type="button" data-group="Detail">Detail</button>
+      <button type="button" data-group="Paint">Paint</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label">Job</div>
+    <select id="job" aria-label="Job"></select>
+  </section>
+
+  <section class="card">
+    <div class="label">Minutes it took</div>
+    <div class="stepper">
+      <button type="button" onclick="step('mins', -5, 1, 600)">-5</button>
+      <button type="button" onclick="step('mins', -1, 1, 600)">-1</button>
+      <input id="mins" type="number" inputmode="numeric" min="1" max="600" value="20">
+      <button type="button" onclick="step('mins', 1, 1, 600)">+1</button>
+      <button type="button" onclick="step('mins', 5, 1, 600)">+5</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="card">
+    <div class="label">Target $ per hour</div>
+    <div class="stepper">
+      <button type="button" onclick="step('target', -5, 100, 500)">-5</button>
+      <button type="button" onclick="step('target', -1, 100, 500)">-1</button>
+      <input id="target" type="number" inputmode="decimal" min="100" max="500" value="294">
+      <button type="button" onclick="step('target', 1, 100, 500)">+1</button>
+      <button type="button" onclick="step('target', 5, 100, 500)">+5</button>
+    </div>
+    <div class="unit">Saved separately for Detail and Paint on this device</div>
+  </section>
+
+  <section class="card toggle">
+    <span>Round price to nearest $5</span>
+    <label class="switch">
+      <input id="round" type="checkbox" checked>
+      <span class="slider"></span>
+    </label>
+  </section>
+
+  <section class="card result">
+    <div class="sub" id="sub">&nbsp;</div>
+    <div class="price" id="price">--</div>
+    <div class="exact" id="exact"></div>
+    <div><span class="pill neutral" id="verdict"></span></div>
+    <div class="compare" id="compare"></div>
+  </section>
+
+  <footer>
+    Price = target $/hr x minutes / 60. Labor only, not materials.
+    Rate-sheet prices and default minutes come from the JOBS list in this file.
+  </footer>
+
+</div>
+
+<script>
+  // Job list: rate-sheet price and default minutes. Keep in step with time_profit.py.
+  const JOBS = {
+    Detail: [
+      { key: "detail",  name: "Detail (buff/touch up)", price: 110, mins: 20 },
+      { key: "touchup", name: "Touch-up only",          price: 98,  mins: 20 },
+      { key: "misc",    name: "Misc",                   price: 110, mins: 20 },
+    ],
+    Paint: [
+      { key: "small",         name: "Small parts",                   price: 125, mins: 20 },
+      { key: "bumper",        name: "Single bumper (front or rear)", price: 250, mins: 45 },
+      { key: "hood",          name: "Hood",                          price: 275, mins: 45 },
+      { key: "roof",          name: "Roof",                          price: 275, mins: 50 },
+      { key: "liftgate",      name: "Liftgate",                      price: 275, mins: 50 },
+      { key: "tailgate",      name: "Tailgate",                      price: 275, mins: 50 },
+      { key: "quarter",       name: "Quarter panel",                 price: 300, mins: 55 },
+      { key: "bedside",       name: "Bedside",                       price: 300, mins: 55 },
+      { key: "door",          name: "Door",                          price: 350, mins: 70 },
+      { key: "other_single",  name: "Other single panel",            price: 250, mins: 60 },
+      { key: "front_rear",    name: "Front and rear bumper",         price: 450, mins: 75 },
+      { key: "bumper_combo",  name: "Bumper + one other panel",      price: 500, mins: 75 },
+      { key: "panel_combo",   name: "Two or more other panels",      price: 600, mins: 80 },
+    ],
+  };
+  const CHIP_MINUTES = [15, 20, 30, 45, 60, 75, 90];
+
+  const $ = (id) => document.getElementById(id);
+  const num = (v, d) => {
+    const n = parseFloat(String(v ?? "").replace(/[$,\s]/g, ""));
+    return Number.isFinite(n) ? n : d;
+  };
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  const money = (x) => "$" + Math.round(x).toLocaleString("en-US");
+
+  const saved = (k, d) => localStorage.getItem(k) ?? d;
+
+  const state = {
+    group: saved("jq-group", "Detail"),
+    targets: {
+      Detail: num(saved("jq-t-Detail", "294"), 294),
+      Paint: num(saved("jq-t-Paint", "294"), 294),
+    },
+    round: saved("jq-round", "1") === "1",
+  };
+
+  function currentJob() {
+    return JOBS[state.group].find((j) => j.key === $("job").value) || JOBS[state.group][0];
+  }
+
+  function setGroup(g) {
+    state.group = g;
+    localStorage.setItem("jq-group", g);
+    document.querySelectorAll("#seg button").forEach((b) =>
+      b.classList.toggle("on", b.dataset.group === g));
+
+    const sel = $("job");
+    sel.innerHTML = "";
+    JOBS[g].forEach((j) => {
+      const o = document.createElement("option");
+      o.value = j.key;
+      o.textContent = j.name;
+      sel.appendChild(o);
+    });
+    setMinutesFromJob();
+    $("target").value = state.targets[g];
+    render();
+  }
+
+  function setMinutesFromJob() {
+    $("mins").value = currentJob().mins;
+    buildChips();
+  }
+
+  function buildChips() {
+    const box = $("chips");
+    box.innerHTML = "";
+    CHIP_MINUTES.forEach((m) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = m + " min";
+      b.onclick = () => { $("mins").value = m; render(); };
+      box.appendChild(b);
+    });
+  }
+
+  function step(id, delta, lo, hi) {
+    const el = $(id);
+    el.value = clamp(num(el.value, lo) + delta, lo, hi);
+    el.dispatchEvent(new Event("input"));
+  }
+
+  function render() {
+    const job = currentJob();
+    const target = clamp(num($("target").value, state.targets[state.group]), 100, 500);
+    const mins = num($("mins").value, 0);
+
+    document.querySelectorAll(".chip").forEach((c) =>
+      c.classList.toggle("on", parseInt(c.textContent, 10) === mins));
+
+    if (mins <= 0) {
+      $("sub").textContent = job.name;
+      $("price").textContent = "--";
+      $("exact").textContent = "Enter the minutes it took";
+      $("verdict").textContent = "";
+      $("verdict").className = "pill neutral";
+      $("compare").innerHTML = "";
+      return;
+    }
+
+    const raw = (target * mins) / 60;
+    const price = state.round ? Math.round(raw / 5) * 5 : Math.round(raw);
+    const achieved = price / (mins / 60);
+    const flatRate = job.price / (job.mins / 60);
+    const diff = price - job.price;
+
+    $("sub").textContent = `${job.name} · ${mins} min · target $${target}/hr`;
+    $("price").textContent = money(price);
+    $("exact").textContent = `Exact at target: $${raw.toFixed(2)}`;
+
+    const gap = achieved - target;
+    const verdict = $("verdict");
+    if (Math.abs(gap) < 0.5) {
+      verdict.textContent = "Hits your target";
+      verdict.className = "pill good";
+    } else if (gap > 0) {
+      verdict.textContent = `Earns ${money(achieved)}/hr, +${money(gap)} over target`;
+      verdict.className = "pill good";
+    } else {
+      verdict.textContent = `Earns ${money(achieved)}/hr, ${money(-gap)} under target`;
+      verdict.className = "pill bad";
+    }
+
+    let flatNote;
+    if (diff > 0) flatNote = `${money(diff)} above the rate sheet`;
+    else if (diff < 0) flatNote = `${money(-diff)} below the rate sheet`;
+    else flatNote = "matches the rate sheet";
+
+    $("compare").innerHTML =
+      `Rate sheet: <b>${money(job.price)}</b> for ${job.mins} min ` +
+      `(${money(flatRate)}/hr)<br><span>This quote is ${flatNote}.</span>`;
+  }
+
+  // Events
+  document.querySelectorAll("#seg button").forEach((b) =>
+    b.addEventListener("click", () => setGroup(b.dataset.group)));
+
+  $("job").addEventListener("change", () => { setMinutesFromJob(); render(); });
+  $("mins").addEventListener("input", render);
+  $("mins").addEventListener("change", () => {
+    $("mins").value = clamp(num($("mins").value, 1), 1, 600);
+    render();
+  });
+
+  $("target").addEventListener("input", () => {
+    const t = clamp(num($("target").value, 294), 100, 500);
+    state.targets[state.group] = t;
+    localStorage.setItem("jq-t-" + state.group, String(t));
+    render();
+  });
+  $("target").addEventListener("change", () => {
+    $("target").value = clamp(num($("target").value, 294), 100, 500);
+    $("target").dispatchEvent(new Event("input"));
+  });
+
+  $("round").checked = state.round;
+  $("round").addEventListener("change", () => {
+    state.round = $("round").checked;
+    localStorage.setItem("jq-round", state.round ? "1" : "0");
+    render();
+  });
+
+  setGroup(state.group);
+</script>
+</body>
+</html>
